@@ -1,14 +1,12 @@
 """Application entry point and API endpoints."""
 
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Path, Request, status
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
-<<<<<<< Updated upstream
-import models  # noqa: F401  (registers the tables on Base)
-from db import Base, engine
-
-=======
 import services
 from db import Base, engine, get_db
 from schemas import (
@@ -18,7 +16,7 @@ from schemas import (
     RegistrationCreate,
     RegistrationResponse,
 )
->>>>>>> Stashed changes
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,13 +34,30 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Reusable types, so each endpoint doesn't repeat them.
+Database = Annotated[AsyncSession, Depends(get_db)]
+EventId = Annotated[int, Path(ge=1, le=2147483647, description="Event ID")]
+RegistrationId = Annotated[
+    int, Path(ge=1, le=2147483647, description="Registration ID")
+]
+NOT_FOUND = {404: {"description": "Event not found"}}
+
+
+@app.exception_handler(services.NotFoundError)
+async def not_found_handler(request: Request, error: services.NotFoundError):
+    """Turn a NotFoundError into a 404 response."""
+    return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(services.ConflictError)
+async def conflict_handler(request: Request, error: services.ConflictError):
+    """Turn a ConflictError into a 409 response."""
+    return JSONResponse(status_code=409, content={"detail": str(error)})
+
 
 @app.get("/", tags=["General"], summary="Check that the API is running")
 async def root():
     """Return a short status message."""
-<<<<<<< Updated upstream
-    return {"message": "Corporate Event Management API is running"}
-=======
     return {"message": "Corporate Event Management API is running"}
 
 
@@ -104,16 +119,6 @@ async def delete_event(event_id: EventId, db: Database):
     """Delete an event and its registrations."""
     await services.delete_event(db, event_id)
 
-RegistrationId = Annotated[
-    int, Path(ge=1, le=2147483647, description="Registration ID")
-]
-
-
-@app.exception_handler(services.ConflictError)
-async def conflict_handler(request: Request, error: services.ConflictError):
-    """Turn a ConflictError into a 409 response."""
-    return JSONResponse(status_code=409, content={"detail": str(error)})
-
 
 @app.post(
     "/events/{event_id}/registrations",
@@ -152,4 +157,3 @@ async def get_registrations(event_id: EventId, db: Database):
 async def delete_registration(registration_id: RegistrationId, db: Database):
     """Cancel a registration."""
     await services.delete_registration(db, registration_id)
->>>>>>> Stashed changes
